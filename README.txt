@@ -2,6 +2,13 @@ VICE CITY CO-OP
 ===============
 Local multiplayer for VODKA 0.9.2 | 2-4 players
 
+V1.2 CORRESPONDING SOURCE
+-------------------------
+The GPL 3.0 source for v1.2 (Stability Preview 7 / Manager R2) includes
+the host, plugin, ScriptHook core, installer, and their build instructions.
+Browse: https://github.com/aydentristenadams-stack/ViceCityCoop/tree/source-v1.2
+Download ZIP: https://github.com/aydentristenadams-stack/ViceCityCoop/archive/refs/heads/source-v1.2.zip
+
 STABILITY PREVIEW 7 / MANAGER R2
 -----------------
 This build updates the indoor shared camera, adds independent on-foot
