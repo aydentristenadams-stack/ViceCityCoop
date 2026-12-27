@@ -1,0 +1,35 @@
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <string>
+
+namespace coop_input {
+
+enum class Route : std::uint32_t { Legacy, Keyboard, Muted, Controller1 };
+
+struct Snapshot {
+    std::uint32_t connected = 0;
+    std::uint32_t sequence = 0;
+    struct Pad {
+        std::uint64_t buttonsAndSticks = 0;
+        std::uint32_t look = 0;
+    } pads[4];
+};
+
+class Bridge {
+public:
+    bool Read(Snapshot& snapshot);
+    void SetRoute(Route route) const;
+    void SetCameraRoute(Route route) const;
+    void SetPassengerCombat(bool active) const;
+
+private:
+    void* page_ = nullptr;
+};
+
+std::filesystem::path PreferencesPath();
+bool SavePreferences(const std::filesystem::path& path, const std::string& contents);
+bool GameHasFocus();
+
+} // namespace coop_input

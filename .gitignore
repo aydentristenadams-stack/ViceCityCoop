@@ -1,0 +1,12 @@
+/build/
+/dist/
+**/target/
+**/CMakeFiles/
+**/node_modules/
+*.exe
+*.dll
+*.asi
+*.pdb
+*.zip
+*.log
+.env
