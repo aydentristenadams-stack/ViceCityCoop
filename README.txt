@@ -1,90 +1,64 @@
-VICE CITY CO-OP
-===============
-Local multiplayer for VODKA 0.9.2 | 2-4 players
+ViceCityCoop v1.8
+============================================
 
-V1.2 CORRESPONDING SOURCE
--------------------------
-The GPL 3.0 source for v1.2 (Stability Preview 7 / Manager R2) includes
-the host, plugin, ScriptHook core, installer, and their build instructions.
-Browse: https://github.com/aydentristenadams-stack/ViceCityCoop/tree/source-v1.2
-Download ZIP: https://github.com/aydentristenadams-stack/ViceCityCoop/archive/refs/heads/source-v1.2.zip
+Target: VODKA Continued 1.1.3 for Windows, using the supplied release executable.
+The manager accepts the reference Continued version. Other builds must match the reference DirectX, SDL3 and shader files.
+The existing VODKA 0.9.2 profile uses the v1.2 payload.
 
-STABILITY PREVIEW 7 / MANAGER R2
------------------
-This build updates the indoor shared camera, adds independent on-foot
-gamepad aim cursors, and keeps controller assignments during brief signal
-loss. The overlay skips frames while the GPU is busy. The rebuilt plugin
-links its C++ runtime statically, and the launcher records startup errors.
-The co-op plugin was rebuilt locally. In-game stability still needs playtesting.
-The launcher directs you to the manager if opened from the ZIP's payload
-folder. Update and Repair skip logs left in the extracted package.
-Vehicle boarding uses regular entry tasks and rechecks the seat immediately
-before dispatch. This avoids the forced-seating call observed faulting in
-Preview 2. Vehicle boarding changes have passed mock regression checks.
-Duplicate Infinite Ammo inputs within 175 ms are ignored. Delayed shots
-and ammo restoration are canceled when a player changes vehicles or when
-the original vehicle disappears.
-P2-P4 switch to sprint immediately using separate movement tasks.
-Holding aim no longer cancels vehicle entry. Interrupted entries release
-their seat reservation, and boarding keeps control until the assigned seat
-is confirmed. P1 can request a seat in a teammate's car during a camera change.
-On foot, a controller's free-aim cursor grabs a visible target under it for
-up to 350 ms. Steering away releases the target. Move off and back onto
-the target to lock it again. Teammates require Friendly Fire to be on.
-The co-op menu header shows the loaded plugin build. The manager shows
-the package build and, when recorded, the installed build before updating.
+Extract the package and run ViceCityCoop-Manager.cmd. Choose Install and
+select your existing loader folder. Choose Update if you used an earlier
+co-op version. Close the built-in launcher before running the manager.
 
-GET INTO THE GAME
------------------
-1. Extract the entire ZIP and open ViceCityCoop-Manager.cmd.
-2. Choose [1] Install ViceCityCoop. The manager reads your VODKA Launcher
-   settings first. If several installations are found in a folder scan,
-   select one by number.
-3. Press [P] Play now after installation, or choose [P] Play ViceCityCoop
-   from the manager's main menu. You can also open Play-ViceCityCoop.cmd
-   from the installed folder.
-4. In Story Mode, use the co-op menu to pair controllers and add players.
+After installation, open the usual VODKA or VODKA Continued launcher and
+press Play. F8 opens the co-op menu. You can play solo with the menu closed.
 
-Bring your own VODKA 0.9.2 setup, game files, and graphics runtimes. The
-DirectX runtime (D3D12\D3D12Core.dll) belongs beside the configured VODKA
-core. The ZIP contains the modified co-op host and co-op components.
+The manager installs ViceCityCoopRunner.exe, ViceCityCoop.exe and a
+ViceCityCoop folder beside the stock runner. The launcher profile is switched
+to the co-op runner during setup. Uninstall restores the prior runner if the
+profile still points to co-op. Co-op uses the standard renderer.
 
-KEEP YOUR CREW RUNNING
-----------------------
-The manager also handles Repair, Update, and Uninstall. Fresh installs use
-ViceCityCoop-v0.9.2. Update also recognizes older standalone copies inside
-the VODKA folder and keeps their local graphics runtime folders. After an
-install, repair, or update, [P] Play now starts the copy you just worked on.
-The manager moves a recognized older Play-Coop-0.9.2.cmd launcher to the
-Recycle Bin after a successful update or repair. Customized launchers are kept.
+The co-op files go inside the selected
+loader. Co-op uses the normal save profile and reads the saved DLC, resolution,
+display and native mod settings. Co-op loads its own shader copy from
+ViceCityCoop\shader-replace-coop. For troubleshooting, run the installed
+Play-ViceCityCoop.cmd --no-mods for a session without other mods.
+Older separate copies are kept where they are, including any old saves or logs.
+The shared plugin expects title timestamp 1794606036.
 
-For Frame Generation, verify your chosen mode in normal VODKA, close that
-session, and run Repair to refresh the optional graphics runtime links.
-If the issue continues, include your GPU, driver, selected mode, and
-the exact status shown in F10 when reporting it.
+Host source: https://git.gtahub.pk/ClemEsBot1/vodka-continued
+Tag: vodka-continued-1.1.3
+Upstream commit: b2676aa62d760f406d9b7a07502d420ffcee4076
+Apply the included vodka-continued-1.1.3-port.patch to that tag, then build
+with Rust 1.98.1, MSVC and the Windows SDK:
+    cargo +1.98.1-x86_64-pc-windows-msvc build --locked --release -p larp
+Copy target/release/vodka.exe to continued/vodka-continued-coop.exe.
+See the retained upstream GPL-3.0 license and ViceCityCoop notices.
+The offline build excludes the optional FidelityFX SDK frame-generation fixes.
+Gameplay, controller routing in-game and graphics behavior need a playtest.
 
-DIAGNOSTICS
------------
-Choose [5] Diagnostics in ViceCityCoop Manager. With co-op installed,
-you can also run Play-ViceCityCoop.cmd --diagnose from a Command Prompt.
-This checks files, the game build, the overlay, and available graphics
-runtimes without launching the game. The summary you can share is
-runtime\logs\diagnostics.txt in the installed folder. It omits full paths.
+Shared v1.2 ScriptHook and plugin source:
+https://github.com/aydentristenadams-stack/ViceCityCoop/tree/source-v1.2
+The source also documents the legacy VODKA 0.9.2 host and build.
 
-If Install reports a missing package file, extract the entire ZIP and
-check the exact path shown. The manager creates the install manifest
-during setup. If the manifest is missing from a recognized co-op copy,
-choose [2] Repair. Manager failures are recorded in manager-error.log
-beside the manager. That log includes local paths.
-
-The launcher keeps the last two sessions in runtime\logs\launch.log and
-launch.previous.log. It also prints the location of launch.last-failed.log
-when the host returns an error or reports an unhandled game exception.
-ScriptHook writes its own details to runtime\shvi\shvi.log. Start with the
-diagnostic summary when reporting a startup failure or an unresponsive
-co-op menu. The supported title PE build ID is 1794606036.
-
-CREDITS
+Manager
 -------
-ViceCityCoop is a compatibility port of 4PlayersCoop by @vyksav.
-Upstream project: https://github.com/vyksav/4PlayersCoop
+Use S to pick a default among installed co-op copies. A successful Install,
+Update or Repair also remembers the selected copy. P plays the default
+through the built-in launcher. For maintenance, press Enter to accept the highlighted default or
+choose a different number. The choice is stored per Windows user under
+%LOCALAPPDATA%\ViceCityCoop. Use --list for a read-only inventory.
+
+The bundled Continued co-op host is based on 1.1.3. The runtime check for other installations does not verify gameplay.
+
+v1.8
+The game keeps its controls until the co-op overlay submits the menu frame.
+If the frame cannot draw or stops drawing, controls are released and the
+diagnostics record the failure.
+
+The runner bridge source is in runner-source. Build it on Windows with
+CMake and Visual Studio 2022 for x64, then place ViceCityCoopRunner.exe
+in the package payload folder. The co-op host, ScriptHook and plugin
+binaries are reused from v1.7.
+
+Exit through the game menu when possible. The launcher's force-stop can
+end both the bridge and the game process.

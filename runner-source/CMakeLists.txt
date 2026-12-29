@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.24)
+project(ViceCityCoopRunner LANGUAGES CXX)
+add_executable(ViceCityCoopRunner runner.cpp)
+target_compile_features(ViceCityCoopRunner PRIVATE cxx_std_17)
+set_property(TARGET ViceCityCoopRunner PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded")
+target_compile_options(ViceCityCoopRunner PRIVATE /W4)

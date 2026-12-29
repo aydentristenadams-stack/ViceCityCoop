@@ -3,6 +3,9 @@ setlocal EnableExtensions
 title ViceCityCoop Preview 7 - VODKA 0.9.2
 set "COOP_INSTALL_ROOT=%~dp0"
 set "COOP_LAUNCH_SELF=%~f0"
+set "COOP_DISABLE_MODS="
+if /I "%~1"=="--no-mods" set "COOP_DISABLE_MODS=1"
+if /I "%~2"=="--no-mods" set "COOP_DISABLE_MODS=1"
 set "COOP_DIAGNOSE_ONLY="
 if /I "%~1"=="--diagnose" set "COOP_DIAGNOSE_ONLY=1"
 powershell.exe -NoLogo -NoProfile -Command "$text=Get-Content -Raw -LiteralPath $env:COOP_LAUNCH_SELF; $marker='# --- LAUNCH_PS_PAYLOAD ---'; $at=$text.LastIndexOf($marker); if($at -lt 0){throw 'Embedded launcher payload is missing.'}; & ([scriptblock]::Create($text.Substring($at+$marker.Length)))"
@@ -21,10 +24,11 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $root = $env:COOP_INSTALL_ROOT
+$base = Split-Path -Parent $root.TrimEnd('\')
 $runtime = Join-Path $root 'runtime'
 $shvi = Join-Path $runtime 'shvi'
-$coopExe = Join-Path $root 'vodka-coop.exe'
-$build = 'Preview 7'
+$coopExe = Join-Path $base 'ViceCityCoop.exe'
+$build = 'v1.8'
 $logs = Join-Path $runtime 'logs'
 $launchLog = Join-Path $logs 'launch.log'
 $hookLog = Join-Path $shvi 'shvi.log'
@@ -57,41 +61,45 @@ function Save-Diagnostics {
 
 foreach ($relativePath in @(
     'D3D12\D3D12Core.dll',
-    'vodka-coop.exe',
+    'ViceCityCoop.exe',
     'runtime\shvi\shvi_core.dll',
     'runtime\shvi\plugins\story_probe.asi',
     'runtime\shvi\natives\1794606036.json'
 )) {
-    $required = Join-Path $root $relativePath
+    $location = if ($relativePath -like 'runtime\*') { $root } else { $base }
+    $required = Join-Path $location $relativePath
     if (Test-Path -LiteralPath $required -PathType Leaf) {
         Write-Check OK $relativePath
     } else {
         Write-Check FAIL "Missing $relativePath. Choose Repair in ViceCityCoop Manager." $required
     }
 }
-if (-not (Test-Path -LiteralPath (Join-Path $root 'shader-replace') -PathType Container)) {
-    Write-Check WARN 'The shader-replace folder is missing. Choose Repair in ViceCityCoop Manager.'
+if (-not (Test-Path -LiteralPath (Join-Path $root 'shader-replace-coop') -PathType Container)) {
+    Write-Check WARN 'The co-op shader folder is missing. Choose Repair in ViceCityCoop Manager.'
 }
 $manifestPath = Join-Path $root '.vicecitycoop-manifest.json'
 if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
     $manifestPath = Join-Path $root '.4playerscoop-manifest.json'
 }
 if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
-    Write-Check WARN 'The install manifest is missing. Choose Repair in ViceCityCoop Manager.'
+    Write-Check FAIL 'The install manifest is missing. Choose Repair in ViceCityCoop Manager.'
 } else {
     try {
         $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
-        if (-not $manifest.marker) {
-            Write-Check WARN 'The install manifest has no installation marker. Check it in ViceCityCoop Manager.'
+        if ($manifest.marker -ne 'ViceCityCoop-InPlace' -or $manifest.install -ne $root.TrimEnd('\') -or $manifest.vodkaBase -ne $base) {
+            Write-Check FAIL 'The install manifest has no installation marker. Check it in ViceCityCoop Manager.'
         } elseif ($manifest.build -and $manifest.build -ne $build) {
             Write-Check WARN 'The launcher and install manifest report different builds. Choose Repair to refresh them.'
         }
     } catch {
-        Write-Check WARN 'The install manifest could not be read as JSON.' $manifestPath
+        Write-Check FAIL 'The install manifest could not be read as JSON.' $manifestPath
     }
 }
 
-$configPath = Join-Path $env:APPDATA 'app.skuza.vodka\launcher-config.json'
+$configPath = Join-Path $base 'launcher-config.json'
+if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) {
+    $configPath = Join-Path $env:APPDATA 'app.skuza.vodka\launcher-config.json'
+}
 $config = $null
 if (Test-Path -LiteralPath $configPath -PathType Leaf) {
     try {
@@ -118,13 +126,20 @@ if (-not $resolvedGameDir) {
     }
 }
 
+$inheritedMods = $env:LARP_MODS_DIR
 $env:LARP_GAME_DIR = $resolvedGameDir
 $env:LARP_DATA_DIR = if ($config -and $config.paths.dataDir) { [string]$config.paths.dataDir } else { Join-Path $env:APPDATA 'app.skuza.vodka\data' }
 $env:LARP_CACHE_DIR = if ($config -and $config.paths.cacheDir) { [string]$config.paths.cacheDir } else { Join-Path $env:APPDATA 'app.skuza.vodka\cache' }
-$env:LARP_SHADER_REPLACE = Join-Path $root 'shader-replace'
+$env:LARP_SHADER_REPLACE = Join-Path $root 'shader-replace-coop'
 $bindings = if ($config -and $config.paths.bindings) { [string]$config.paths.bindings } elseif ($title) { Join-Path $resolvedGameDir 'bindings.ini' }
 if ($bindings -and (Test-Path -LiteralPath $bindings -PathType Leaf)) { $env:LARP_MNK_BINDINGS = $bindings }
-$env:LARP_NO_MODS = '1'
+$profileScript = Join-Path $runtime 'Launch-Profile.ps1'
+if (Test-Path -LiteralPath $profileScript -PathType Leaf) {
+    . ([scriptblock]::Create((Get-Content -LiteralPath $profileScript -Raw -Encoding UTF8)))
+    Set-CoopLaunchProfile $config $base $inheritedMods
+} else {
+    Write-Check FAIL 'The launch profile script is missing. Choose Repair in ViceCityCoop Manager.'
+}
 $env:LARP_DUALSENSE = 'auto'
 $env:LARP_DS_TRIGGERS = '0'
 $env:LARP_DS_HAPTICS = '0'
@@ -142,7 +157,11 @@ $graphicsPaths = @{
     LARP_XESS_PATH = 'xess'
 }
 foreach ($name in $graphicsPaths.Keys) {
-    $dir = Join-Path $root $graphicsPaths[$name]
+    $folder = $graphicsPaths[$name]
+    $dir = Join-Path $base $folder
+    if ($manifest.runtimePaths -and $manifest.runtimePaths.PSObject.Properties[$folder]) {
+        $dir = [string]$manifest.runtimePaths.$folder
+    }
     if (-not [Environment]::GetEnvironmentVariable($name) -and (Test-Path -LiteralPath $dir -PathType Container)) {
         [Environment]::SetEnvironmentVariable($name, $dir)
     }
@@ -244,6 +263,12 @@ if ($startupReport -match '^\[FAIL\]') {
     exit 1
 }
 
+if (Get-Process -Name 'vodka','ViceCityCoop','vodka-coop' -ErrorAction SilentlyContinue) {
+    Write-Check FAIL 'Close the running game before playing with shared saves.'
+    Save-Diagnostics
+    exit 1
+}
+Set-Location -LiteralPath $base
 New-Item -ItemType Directory -Force $env:LARP_DATA_DIR, $env:LARP_CACHE_DIR | Out-Null
 Remove-Item -LiteralPath (Join-Path $shvi 'probe_status.txt') -ErrorAction SilentlyContinue
 
