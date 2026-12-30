@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 project(ViceCityCoopRunner LANGUAGES CXX)
-add_executable(ViceCityCoopRunner runner.cpp)
+add_executable(ViceCityCoopRunner runner.cpp release_check.cpp)
 target_compile_features(ViceCityCoopRunner PRIVATE cxx_std_17)
+target_link_libraries(ViceCityCoopRunner PRIVATE ole32 windowsapp winhttp)
 set_property(TARGET ViceCityCoopRunner PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded")
 target_compile_options(ViceCityCoopRunner PRIVATE /W4)

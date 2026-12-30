@@ -1,63 +1,70 @@
 @echo off
 setlocal EnableExtensions
-title ViceCityCoop v1.8
+title ViceCityCoop v1.11
 color 0D
 set "COOP_DIAGNOSTIC_BASE="
+set "COOP_MANAGER_RETURN="
 if /I "%~1"=="--diagnose" set "COOP_DIAGNOSTIC_BASE=%~2"
 if /I "%~1"=="--list" (set "COOP_MANAGER_ACTION=List" & goto :run)
 if /I "%~1"=="--diagnose" (set "COOP_MANAGER_ACTION=Diagnose" & goto :run)
+if /I "%~1"=="--play" (set "COOP_MANAGER_ACTION=Play" & goto :run)
+if /I "%~1"=="--select" (set "COOP_MANAGER_ACTION=Select" & goto :run)
 
 :menu
+set "COOP_MANAGER_RETURN=menu"
 cls
 echo.
 echo   +----------------------------------------------------------+
 echo   ^|        V I C E   C I T Y   C O - O P                     ^|
-echo   ^|        VODKA + VODKA Continued                            ^|
+echo   ^|        VODKA + VODKA Continued + Tequila                  ^|
 echo   +----------------------------------------------------------+
 echo.
-echo   [P] Open the built-in launcher
-echo   [S] Select default installation
-echo   [1] Install ViceCityCoop
-echo   [2] Repair installation
-echo   [3] Update installation
-echo   [4] Uninstall ViceCityCoop
-echo   [5] Diagnostics
-echo   [6] Exit
+echo   [1] Install or Update
+echo   [2] Troubleshooting
+echo   [3] Exit
 echo.
-choice /C 123456PS /N /M "  Choose an option: "
+choice /C 123 /N /M "  Choose an option: "
 if errorlevel 255 goto :done
-if errorlevel 8 (set "COOP_MANAGER_ACTION=Select" & goto :run)
-if errorlevel 7 (set "COOP_MANAGER_ACTION=Play" & goto :run)
-if errorlevel 6 goto :done
-if errorlevel 5 (set "COOP_MANAGER_ACTION=Diagnose" & goto :run)
-if errorlevel 4 (set "COOP_MANAGER_ACTION=Uninstall" & goto :run)
-if errorlevel 3 (set "COOP_MANAGER_ACTION=Update" & goto :run)
-if errorlevel 2 (set "COOP_MANAGER_ACTION=Repair" & goto :run)
-if errorlevel 1 (set "COOP_MANAGER_ACTION=Install" & goto :run)
+if errorlevel 3 goto :done
+if errorlevel 2 goto :troubleshooting
+if errorlevel 1 (set "COOP_MANAGER_ACTION=InstallOrUpdate" & goto :run)
+goto :done
+
+:troubleshooting
+set "COOP_MANAGER_RETURN=troubleshooting"
+cls
+echo.
+echo   Troubleshooting
+echo.
+echo   [1] Repair
+echo   [2] Diagnostics
+echo   [3] Uninstall
+echo   [4] Back
+echo.
+choice /C 1234 /N /M "  Choose an option: "
+if errorlevel 255 goto :done
+if errorlevel 4 goto :menu
+if errorlevel 3 (set "COOP_MANAGER_ACTION=Uninstall" & goto :run)
+if errorlevel 2 (set "COOP_MANAGER_ACTION=Diagnose" & goto :run)
+if errorlevel 1 (set "COOP_MANAGER_ACTION=Repair" & goto :run)
 goto :done
 
 :run
 cls
 color 0D
 echo.
-echo   Working on: %COOP_MANAGER_ACTION%
-echo.
 set "COOP_MANAGER_SELF=%~f0"
 set "COOP_MANAGER_ROOT=%~dp0"
-set "COOP_MANAGER_INTERACTIVE="
-if "%~1"=="" set "COOP_MANAGER_INTERACTIVE=1"
-powershell.exe -NoLogo -NoProfile -Command "$text=Get-Content -Raw -LiteralPath $env:COOP_MANAGER_SELF; $marker='# --- PS_PAYLOAD_BEGIN ---'; $at=$text.LastIndexOf($marker); if($at -lt 0){throw 'Embedded manager payload is missing.'}; $script=[scriptblock]::Create($text.Substring($at+$marker.Length)); & $script -Action $env:COOP_MANAGER_ACTION -PackageRoot $env:COOP_MANAGER_ROOT -OfferPlay:($env:COOP_MANAGER_INTERACTIVE -eq '1' -and -not [Console]::IsInputRedirected)"
+powershell.exe -NoLogo -NoProfile -Command "$text=Get-Content -Raw -LiteralPath $env:COOP_MANAGER_SELF; $marker='# --- MANAGER_SCRIPT_BEGIN ---'; $at=$text.LastIndexOf($marker); if($at -lt 0){throw 'Embedded manager script is missing.'}; $script=[scriptblock]::Create($text.Substring($at+$marker.Length)); & $script -RequestedAction $env:COOP_MANAGER_ACTION -PackageRoot $env:COOP_MANAGER_ROOT -OfferPlay:([bool]$env:COOP_MANAGER_RETURN -and -not [Console]::IsInputRedirected)"
 set "COOP_MANAGER_EXIT=%errorlevel%"
-if /I "%~1"=="--list" exit /b %COOP_MANAGER_EXIT%
-if /I "%~1"=="--diagnose" exit /b %COOP_MANAGER_EXIT%
-if "%COOP_MANAGER_EXIT%"=="0" if "%COOP_MANAGER_ACTION%"=="Install" goto :menu
+if not defined COOP_MANAGER_RETURN exit /b %COOP_MANAGER_EXIT%
+if "%COOP_MANAGER_EXIT%"=="0" if "%COOP_MANAGER_ACTION%"=="InstallOrUpdate" goto :menu
 if "%COOP_MANAGER_EXIT%"=="0" if "%COOP_MANAGER_ACTION%"=="Repair" goto :menu
-if "%COOP_MANAGER_EXIT%"=="0" if "%COOP_MANAGER_ACTION%"=="Update" goto :menu
 if not "%COOP_MANAGER_EXIT%"=="0" (color 0C & echo. & echo   The operation failed.) else (color 0A & echo. & echo   Operation completed.)
 echo.
 pause
 color 0D
-goto :menu
+goto :%COOP_MANAGER_RETURN%
 
 :done
 color 07
@@ -65,19 +72,20 @@ echo.
 echo   See you in Vice City.
 exit /b 0
 
-# --- PS_PAYLOAD_BEGIN ---
+# --- MANAGER_SCRIPT_BEGIN ---
 param(
-    [Parameter(Mandatory=$true)][ValidateSet('Play','Install','Repair','Update','Uninstall','Diagnose','List','Select')][string]$Action,
+    [Parameter(Mandatory=$true)][ValidateSet('Play','InstallOrUpdate','Repair','Uninstall','Diagnose','List','Select')][string]$RequestedAction,
     [Parameter(Mandatory=$true)][string]$PackageRoot,
     [switch]$OfferPlay
 )
 $ErrorActionPreference = 'Stop'
-$PayloadRoot = Join-Path $PackageRoot 'payload'
+$Action = $RequestedAction
+$InstallFilesRoot = Join-Path $PackageRoot 'install-files'
 $ManifestName = '.vicecitycoop-manifest.json'
 $InstallName = 'ViceCityCoop-v0.9.2'
 $LegacyManifestName = '.4playerscoop-manifest.json'
 $LegacyInstallName = '4PlayersCoop-v0.9.2'
-$PackageBuild = 'v1.8'
+$PackageBuild = 'v1.11'
 $ReleaseFiles = @(
     'Play-ViceCityCoop.cmd',
     'vodka-coop.exe',
@@ -88,10 +96,11 @@ $ReleaseFiles = @(
     'runtime\shvi\natives\1794606036.json',
     'runtime\shvi\plugins\story_probe.asi'
 )
-$ContinuedFingerprint = 'AC3D36B67A41988170AFA00452B36C09BADC64D01A2BB0816CD497492B492C01'
+$ContinuedFingerprint = '70414A14A0CA3FE88D0A6420F4A66ACBEF43332F0F5714FA4583EB1FF790C9ED'
+$TequilaFingerprint = 'A66959132CED9B140AC7FB92A4D37578949227238C0CB5080751B906BED7DD1A'
+$TequilaLauncherFingerprint = '22D44759CAA4E5AAD6F7477223C0115C30F70CE3E6B84A59A2C6499705795BAF'
 $LegacyFingerprint = '286FD48DE30C2EE1638CFD88CF37002E3E44A0B69317090CFB2F46845283426D'
 $LegacyPackageMarker = $InstallName
-$ContinuedPackageMarker = 'ViceCityCoop-Continued'
 $InPlaceMarker = 'ViceCityCoop-InPlace'
 $HostFile = 'ViceCityCoop.exe'
 $RunnerFile = 'ViceCityCoopRunner.exe'
@@ -103,14 +112,21 @@ if (Test-Path -LiteralPath $configPath -PathType Leaf) {
     catch { Write-Warning "Unable to read VODKA's launcher settings at $configPath. Checking common folders." }
 }
 
+function Test-TequilaBase([string]$Base) {
+    Test-Path -LiteralPath (Join-Path $Base 'tequila.exe') -PathType Leaf
+}
+
 function Resolve-VodkaBase([string]$Path) {
     $Path = $Path.Trim().Trim('"')
     if (-not $Path) { return }
     if (Test-Path -LiteralPath $Path -PathType Leaf -ErrorAction SilentlyContinue) {
-        if ((Split-Path -Leaf $Path) -notin @('vodka-continued.exe','vodka.exe','larp.exe','ViceCityCoopRunner.exe')) { return }
+        if ((Split-Path -Leaf $Path) -notin @('tequila.exe','tequila-launcher.exe','vodka-continued.exe','vodka.exe','larp.exe','ViceCityCoopRunner.exe')) { return }
         $Path = Split-Path -Parent $Path
     }
     if (-not (Test-Path -LiteralPath $Path -PathType Container -ErrorAction SilentlyContinue)) { return }
+    if (Test-TequilaBase $Path) {
+        if (Test-Path -LiteralPath (Join-Path $Path 'tequila-launcher.exe') -PathType Leaf) { return (Resolve-Path -LiteralPath $Path).Path }
+    }
     foreach ($exe in @('vodka-continued.exe','vodka.exe','larp.exe')) {
         if (Test-Path -LiteralPath (Join-Path $Path $exe) -PathType Leaf) {
             return (Resolve-Path -LiteralPath $Path).Path
@@ -148,7 +164,8 @@ function Get-VodkaCandidates {
         $count = $queue.Count
         for ($index = 0; $index -lt $count; $index++) {
             $directory = $queue.Dequeue()
-            if ([IO.Directory]::Exists([IO.Path]::Combine($directory, 'D3D12'))) {
+            if ([IO.Directory]::Exists([IO.Path]::Combine($directory, 'D3D12')) -or
+                [IO.File]::Exists([IO.Path]::Combine($directory, 'tequila-launcher.exe'))) {
                 $match = Resolve-VodkaBase $directory
                 if ($match) { $found.Add($match); continue }
             }
@@ -222,20 +239,42 @@ function Get-ContinuedRuntimeIssue([string]$Base,[string]$CoreHash) {
     }
 }
 
+function Get-TequilaRuntime([string]$Base) {
+    foreach ($folder in @('D3D12','native\D3D12')) {
+        $dir = Join-Path $Base $folder
+        $core = Get-Item -LiteralPath (Join-Path $dir 'D3D12Core.dll') -ErrorAction SilentlyContinue
+        if ($core -and -not $core.PSIsContainer -and $core.VersionInfo.FileMinorPart -eq 620) { return $dir }
+    }
+}
+
+function Get-TequilaIssue([string]$Base,[string]$CoreHash) {
+    if ($CoreHash -ne $TequilaFingerprint) { return 'This Tequila engine does not match v1.0.0' }
+    $launcher = Join-Path $Base 'tequila-launcher.exe'
+    if (-not (Test-Path -LiteralPath $launcher -PathType Leaf) -or
+        (Get-ExecutableFingerprint $launcher) -ne $TequilaLauncherFingerprint) { return 'This Tequila launcher does not match v1.0.0' }
+    if (-not (Get-TequilaRuntime $Base)) { return 'Tequila DirectX Agility SDK 620 is missing' }
+    if (-not (Test-Path -LiteralPath (Join-Path $Base 'shader-replace') -PathType Container)) { return 'Missing shader-replace' }
+}
+
 function Describe-VodkaBase([string]$Base) {
+    $isTequila = Test-TequilaBase $Base
     $continued = Test-Path -LiteralPath (Join-Path $Base 'vodka-continued.exe') -PathType Leaf
-    $name = if ($continued) { 'VODKA Continued' } else { 'VODKA' }
-    $exe = if ($continued) { 'vodka-continued.exe' } elseif (Test-Path -LiteralPath (Join-Path $Base 'vodka.exe') -PathType Leaf) { 'vodka.exe' } else { 'larp.exe' }
+    $name = if ($isTequila) { 'Tequila' } elseif ($continued) { 'VODKA Continued' } else { 'VODKA' }
+    $exe = if ($isTequila) { 'tequila.exe' } elseif ($continued) { 'vodka-continued.exe' } elseif (Test-Path -LiteralPath (Join-Path $Base 'vodka.exe') -PathType Leaf) { 'vodka.exe' } else { 'larp.exe' }
     $path = Join-Path $Base $exe
     $version = (Get-Item -LiteralPath $path).VersionInfo.ProductVersion
     $hash = (Get-ExecutableFingerprint $path)
     $compatibility = 'Unverified'
-    if ($continued) {
+    if ($isTequila) {
+        $issue = Get-TequilaIssue $Base $hash
+        if ($issue) { $compatibility = "Unsupported build ($issue)" }
+        else { $version = '1.0.0'; $compatibility = 'Classic co-op available' }
+    } elseif ($continued) {
         $issue = Get-ContinuedRuntimeIssue $Base $hash
         if ($issue) {
             $compatibility = "Unsupported build ($issue)"
         } elseif ($hash -eq $ContinuedFingerprint) {
-            $version = '1.1.3'
+            $version = '1.1.5'
             $compatibility = 'Test build available'
         } else {
             $compatibility = 'Runtime files match the reference'
@@ -245,7 +284,7 @@ function Describe-VodkaBase([string]$Base) {
         $compatibility = 'Supported'
     }
     if (-not $version) { $version = 'version unknown' }
-    if (-not (Test-Path -LiteralPath (Join-Path $Base 'D3D12\D3D12Core.dll') -PathType Leaf)) {
+    if (-not $isTequila -and -not (Test-Path -LiteralPath (Join-Path $Base 'D3D12\D3D12Core.dll') -PathType Leaf)) {
         $compatibility += ', DirectX runtime missing'
     }
 
@@ -254,7 +293,7 @@ function Describe-VodkaBase([string]$Base) {
     $ready = $false
     $status = 'Co-op not installed'
     if (-not $item -and (Test-Path -LiteralPath (Get-PreviousInstallPath $Base) -PathType Container)) {
-        $status = 'Older separate copy found. Choose Update.'
+        $status = 'Older separate copy found. Choose Install or Update.'
     }
     if ($item) {
         $status = 'Co-op needs repair or belongs to another loader folder'
@@ -266,8 +305,8 @@ function Describe-VodkaBase([string]$Base) {
                     Where-Object { -not (Test-Path -LiteralPath (Join-Path $install $_) -PathType Leaf) })
                 if (-not $missing.Count) {
                     $runner = Join-Path $Base $RunnerFile
-                    $status = if ($manifest.build -ne 'v1.8' -or -not (Test-Path -LiteralPath $runner -PathType Leaf)) {
-                        'Co-op installed. Update to enable built-in Play'
+                    $status = if ($manifest.build -ne $PackageBuild -or -not (Test-Path -LiteralPath $runner -PathType Leaf)) {
+                        'Co-op installed. Use Install or Update to refresh it'
                     } else { 'Co-op installed' }
                     if ($manifest.build) { $status += " ($($manifest.build))" }
                     $ready = $true
@@ -308,9 +347,9 @@ function Select-VodkaBase {
     if ($defaultIndex) { $prompt += " [Enter = $defaultIndex]" }
     $answer = if ($candidates.Count) { (Read-Host $prompt).Trim() } else { 'M' }
     if ($answer -eq 'M') {
-        $manual = Read-Host 'Paste the VODKA installation folder or executable path'
+        $manual = Read-Host 'Paste the VODKA or Tequila installation folder or executable path'
         $base = Resolve-VodkaBase $manual
-        if (-not $base) { throw "No VODKA executable found at '$manual'." }
+        if (-not $base) { throw "No supported loader executable found at '$manual'." }
         return $base
     }
     if (-not $answer -and $defaultIndex) { return $candidates[$defaultIndex-1] }
@@ -322,7 +361,8 @@ function Select-VodkaBase {
 }
 
 function Get-RuntimeLinks([string]$Base) {
-    $agility = Join-Path $Base 'D3D12'
+    $agility = if (Test-TequilaBase $Base) { Get-TequilaRuntime $Base } else { Join-Path $Base 'D3D12' }
+    if (-not $agility) { throw 'Tequila DirectX Agility SDK 620 is missing. Check Runtimes in its launcher.' }
     $core = Join-Path $agility 'D3D12Core.dll'
     if (-not (Test-Path -LiteralPath $core -PathType Leaf)) {
         throw "Required DirectX runtime missing: $core. Check the VODKA core location in VODKA Launcher."
@@ -363,6 +403,7 @@ function Get-InstallPath([string]$Base) {
     Join-Path $Base 'ViceCityCoop'
 }
 function Get-PreviousInstallPath([string]$Base) {
+    if (Test-TequilaBase $Base) { return (Get-InstallPath $Base) }
     if (Test-Path -LiteralPath (Join-Path $Base 'vodka-continued.exe') -PathType Leaf) {
         return Join-Path (Split-Path -Parent $Base) ("ViceCityCoop-" + (Split-Path -Leaf $Base) + "-Continued")
     }
@@ -393,40 +434,44 @@ function Test-StandaloneCoop([string]$Install) {
     return (Test-Path -LiteralPath (Join-Path $Install 'Play-ViceCityCoop.cmd') -PathType Leaf) -or
         (Test-Path -LiteralPath (Join-Path $Install 'Play-Coop-0.9.2.cmd') -PathType Leaf)
 }
-function Get-PayloadFile([string]$File) {
-    if ($continued) {
+function Get-InstallFile([string]$File) {
+    if ($tequila) {
+        if ($File -in @('runtime\Tequila-Profile.ps1','tequila-coop.exe')) { return Join-Path (Join-Path $PackageRoot 'tequila') $File }
+        if ($File -eq 'Play-ViceCityCoop.cmd') { return Join-Path $PackageRoot 'continued\Play-ViceCityCoop.cmd' }
+        if ($File -eq 'shader-replace') { return Join-Path $base $File }
+    } elseif ($continued) {
         if ($File -in @('Play-ViceCityCoop.cmd','vodka-continued-coop.exe')) {
             return Join-Path (Join-Path $PackageRoot 'continued') $File
         }
         if ($File -eq 'shader-replace') { return Join-Path $base $File }
     }
-    return Join-Path $PayloadRoot $File
+    return Join-Path $InstallFilesRoot $File
 }
-function Get-MissingPayload {
+function Get-MissingInstallFiles {
     foreach ($file in $ReleaseFiles) {
-        $path = Get-PayloadFile $file
+        $path = Get-InstallFile $file
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { $path }
     }
-    $shaders = Get-PayloadFile 'shader-replace'
+    $shaders = Get-InstallFile 'shader-replace'
     if (-not (Test-Path -LiteralPath $shaders -PathType Container)) {
         $shaders
     }
 }
-function Copy-CoopPayload([string]$Install,[string]$Base) {
+function Copy-CoopInstallFiles([string]$Install,[string]$Base) {
     # Copy release files only so package diagnostics never overwrite installed logs.
     foreach ($file in $ReleaseFiles) {
         if ($file -eq $RunnerFile) {
             $target = Join-Path $Base $RunnerFile
-        } elseif ($file -in @('vodka-coop.exe','vodka-continued-coop.exe')) {
+        } elseif ($file -in @('vodka-coop.exe','vodka-continued-coop.exe','tequila-coop.exe')) {
             $target = Join-Path $Base $HostFile
         } else {
             $target = Join-Path $Install $file
         }
         if ($file -eq 'runtime\shvi\coop.ini' -and (Test-Path -LiteralPath $target -PathType Leaf)) { continue }
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
-        Copy-Item -LiteralPath (Get-PayloadFile $file) -Destination $target -Force
+        Copy-Item -LiteralPath (Get-InstallFile $file) -Destination $target -Force
     }
-    $shaderSource = Get-PayloadFile 'shader-replace'
+    $shaderSource = Get-InstallFile 'shader-replace'
     $shaderFolder = Join-Path $Install 'shader-replace-coop'
     if ((Get-Item -LiteralPath $shaderSource -Force).Attributes -band [IO.FileAttributes]::ReparsePoint -or
         @(Get-ChildItem -LiteralPath $shaderSource -Force -Recurse -Attributes ReparsePoint).Count) {
@@ -481,14 +526,15 @@ function Assert-CoopHost([string]$Base,$Manifest,[switch]$AllowMissing) {
 }
 
 function Get-BuiltInLauncher([string]$Base) {
-    $names = if (Test-Path -LiteralPath (Join-Path $Base 'vodka-continued.exe') -PathType Leaf) {
+    $names = if (Test-TequilaBase $Base) { @('tequila-launcher.exe') }
+    elseif (Test-Path -LiteralPath (Join-Path $Base 'vodka-continued.exe') -PathType Leaf) {
         @('vodka-continued-launcher.exe')
     } else { @('vodka-launcher.exe','larp-launcher.exe') }
     foreach ($name in $names) {
         $exe = Join-Path $Base $name
         if (Test-Path -LiteralPath $exe -PathType Leaf) { return $exe }
     }
-    throw 'The selected folder is missing the built-in VODKA launcher.'
+    throw 'The selected folder is missing the built-in launcher.'
 }
 
 function Get-RunnerConfig([string]$Base) {
@@ -515,9 +561,16 @@ function Write-RunnerJson([string]$Path,$Value) {
 
 function Get-RunnerSetup([string]$Install,[string]$Base) {
     Get-BuiltInLauncher $Base | Out-Null
+    if (Test-TequilaBase $Base) {
+        $recordPath = Join-Path $Install 'runner-install.json'
+        $record = if (Test-Path -LiteralPath $recordPath -PathType Leaf) {
+            Get-Content -LiteralPath $recordPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        }
+        return [pscustomobject]@{ previous=$record }
+    }
     $configFile = Get-RunnerConfig $Base
     if (-not (Test-Path -LiteralPath $configFile -PathType Leaf)) {
-        throw 'Open the built-in launcher and finish configuring the game folder, then close it and run Install again.'
+        throw 'Open the built-in launcher and finish configuring the game folder, then close it and choose Install or Update.'
     }
     if ((Get-Item -LiteralPath $configFile -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
         throw 'The launcher configuration is a link. Select a regular launcher configuration.'
@@ -539,7 +592,7 @@ function Get-RunnerSetup([string]$Install,[string]$Base) {
     } elseif ($original -eq $runner) {
         throw 'The launcher already points to co-op but the original runner record is missing. Re-select the stock runner in VODKA and run Repair.'
     } elseif ($original -and (Resolve-VodkaBase $original) -ne $Base) {
-        throw 'This profile points to another runner. Select this loader in its launcher settings, close the launcher, then run Update.'
+        throw 'This profile points to another runner. Select this loader in its launcher settings, close the launcher, then choose Install or Update.'
     }
     [pscustomobject]@{config=$configFile;settings=$settings;originalRunner=$original;originalRenderer=$renderer;previous=$previous}
 }
@@ -550,7 +603,7 @@ function Assert-InstalledRunner([string]$Base,$Record) {
     if (Test-Path -LiteralPath $path) {
         $expected = if ($Record) { $Record.runnerSha256 } else { $null }
         if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or
-            ((Get-ExecutableFingerprint $path) -notin @($expected,(Get-ExecutableFingerprint (Join-Path $PayloadRoot $RunnerFile))))) {
+            ((Get-ExecutableFingerprint $path) -notin @($expected,(Get-ExecutableFingerprint (Join-Path $InstallFilesRoot $RunnerFile))))) {
             throw "The co-op runner is unexpectedly changed or belongs to another installation: $path"
         }
     }
@@ -558,6 +611,12 @@ function Assert-InstalledRunner([string]$Base,$Record) {
 
 function Enable-BuiltInPlay([string]$Install,[string]$Base,$Setup) {
     $runner = Join-Path $Base $RunnerFile
+    if (Test-TequilaBase $Base) {
+        Write-RunnerJson (Join-Path $Install 'runner-install.json') @{
+            runnerSha256=(Get-ExecutableFingerprint $runner)
+        }
+        return
+    }
     $configFile = $Setup.config
     $settings = $Setup.settings
     $record = [ordered]@{config=$configFile;originalRunner=$Setup.originalRunner
@@ -579,6 +638,10 @@ function Restore-BuiltInPlay([string]$Install,[string]$Base) {
     }
     $record = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
     Assert-InstalledRunner $Base $record
+    if (Test-TequilaBase $Base) {
+        [IO.File]::Delete((Join-Path $Base $RunnerFile))
+        return
+    }
     $allowed = @((Join-Path $Base 'launcher-config.json'),$configPath,'F:\UserData\larp-launcher\launcher-config.json')
     if ($record.config -notin $allowed) { throw 'The co-op runner record points to an unexpected configuration.' }
     if (Test-Path -LiteralPath $record.config -PathType Leaf) {
@@ -594,10 +657,14 @@ function Restore-BuiltInPlay([string]$Install,[string]$Base) {
 
 function Invoke-InstalledCoop([string]$Install) {
     $base = Split-Path -Parent $Install
+    if (Test-TequilaBase $base) {
+        & (Join-Path $Install 'Play-ViceCityCoop.cmd')
+        return $LASTEXITCODE
+    }
     $selectedConfig = Get-RunnerConfig $base
     $settings = Get-Content -LiteralPath $selectedConfig -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($settings.paths.larpExe -ne (Join-Path $base $RunnerFile)) {
-        throw 'The built-in launcher is not set to use co-op. Choose Update or Repair.'
+        throw 'The built-in launcher is not set to use co-op. Choose Install or Update, or use Repair under Troubleshooting.'
     }
     Start-Process -FilePath (Get-BuiltInLauncher $base) -WorkingDirectory $base
     return 0
@@ -608,15 +675,39 @@ try {
     if ($Action -eq 'List') { exit 0 }
     if ($Action -eq 'Select') {
         if (-not (Describe-VodkaBase $base).CanPlay) {
-            throw 'Choose an installed, compatible co-op copy. Use Install or Repair to prepare it first.'
+            throw 'Choose an installed, compatible co-op copy. Use Install or Update, or use Repair under Troubleshooting.'
         }
         Remember-Base $base
         exit 0
     }
-    $continued=Test-Path -LiteralPath (Join-Path $base 'vodka-continued.exe') -PathType Leaf
-    if ($continued) {
-        $InstallName=$ContinuedPackageMarker
-        $PackageBuild='v1.8'
+    $install = Get-InstallPath $base
+    $existing = Get-Item -LiteralPath $install -Force -ErrorAction SilentlyContinue
+    $previous = if (-not $existing -and $Action -in @('InstallOrUpdate','Repair')) {
+        $olderInstall = Get-PreviousInstallPath $base
+        if (Test-Path -LiteralPath $olderInstall -PathType Container) { $olderInstall }
+    }
+    if ($Action -eq 'InstallOrUpdate') {
+        if ($existing -or $previous) {
+            $Action = 'Update'
+            Write-Host 'Updating ViceCityCoop.'
+        } else {
+            $Action = 'Install'
+            Write-Host 'Installing ViceCityCoop.'
+        }
+    }
+
+    $tequila=Test-TequilaBase $base
+    $continued=(-not $tequila) -and (Test-Path -LiteralPath (Join-Path $base 'vodka-continued.exe') -PathType Leaf)
+    $packageHost = 'vodka-coop.exe'
+    if ($tequila) {
+        $packageHost = 'tequila-coop.exe'
+        $ReleaseFiles=@($ReleaseFiles | Where-Object { $_ -ne 'vodka-coop.exe' }) + @($packageHost,'runtime\Tequila-Profile.ps1')
+        if ($Action -in @('Install','Update','Repair','Play')) {
+            $issue = Get-TequilaIssue $base (Get-ExecutableFingerprint (Join-Path $base 'tequila.exe'))
+            if ($issue) { throw "Tequila runtime check failed. $issue." }
+        }
+    } elseif ($continued) {
+        $packageHost = 'vodka-continued-coop.exe'
         $ReleaseFiles=@($ReleaseFiles | Where-Object { $_ -ne 'vodka-coop.exe' }) + @('vodka-continued-coop.exe')
         $portableConfig=Join-Path $base 'launcher-config.json'
         if (Test-Path -LiteralPath $portableConfig -PathType Leaf) {
@@ -629,15 +720,13 @@ try {
         }
     }
     Write-Host "ViceCityCoop package: $PackageBuild" -ForegroundColor Cyan
-    $missing = if ($Action -notin @('Play','Uninstall')) { @(Get-MissingPayload) }
+    $missing = if ($Action -notin @('Play','Uninstall')) { @(Get-MissingInstallFiles) }
     if ($missing) {
         $message = "Package files are missing. Extract the entire ZIP and keep its folder structure.`n  " + ($missing -join "`n  ")
         if ($Action -ne 'Diagnose') { throw $message }
         Write-Warning $message
     }
-    $install=Get-InstallPath $base
     Write-Host "Co-op destination: $install"
-    $existing=Get-Item -LiteralPath $install -Force -ErrorAction SilentlyContinue
     if ($existing -and (-not $existing.PSIsContainer -or ($existing.Attributes -band [IO.FileAttributes]::ReparsePoint))) {
         throw "Unsafe co-op destination: $install"
     }
@@ -645,8 +734,8 @@ try {
         throw "The co-op folder contains links. Move them out before continuing: $install"
     }
     if ($Action -in @('Install','Update','Repair','Uninstall') -and
-        (Get-Process -Name 'ViceCityCoop','ViceCityCoopRunner','vodka-coop','vodka-continued-coop','vodka','larp','vodka-continued','vodka-launcher','vodka-continued-launcher','larp-launcher' -ErrorAction SilentlyContinue)) {
-        throw 'Close VODKA and the game before changing the installation.'
+        (Get-Process -Name 'ViceCityCoop','ViceCityCoopRunner','vodka-coop','vodka-continued-coop','vodka','larp','vodka-continued','vodka-launcher','vodka-continued-launcher','larp-launcher','tequila','tequila-launcher','tequila-native' -ErrorAction SilentlyContinue)) {
+        throw 'Close the game and its launcher before changing the installation.'
     }
     if ($Action -eq 'Play') {
         if (-not $existing) { throw "Co-op is not installed in $base. Choose Install or Update." }
@@ -664,7 +753,7 @@ try {
                 Write-Warning $_.Exception.Message
             }
         } else {
-            Write-Host 'No co-op installation was found for this core. Choose Install to create one.'
+            Write-Host 'No co-op installation was found for this core. Choose Install or Update to create one.'
         }
         try { Get-RuntimeLinks $base | Out-Null }
         catch { Write-Warning $_.Exception.Message }
@@ -689,12 +778,11 @@ try {
     } else {
         $manifest = $null
         if ($existing) {
-            if ($Action -in @('Repair','Update') -and -not (Test-Path -LiteralPath (Join-Path $install $ManifestName))) {
-                $payloadHost = if ($continued) { 'vodka-continued-coop.exe' } else { 'vodka-coop.exe' }
+            if (-not (Test-Path -LiteralPath (Join-Path $install $ManifestName))) {
                 $rootHost = Join-Path $base $HostFile
                 Assert-LocalTarget $base $HostFile
                 if (-not (Test-Path -LiteralPath $rootHost -PathType Leaf) -or
-                    (Get-ExecutableFingerprint $rootHost) -ne (Get-ExecutableFingerprint (Get-PayloadFile $payloadHost)) -or
+                    (Get-ExecutableFingerprint $rootHost) -ne (Get-ExecutableFingerprint (Get-InstallFile $packageHost)) -or
                     -not (Test-Path -LiteralPath (Join-Path $install 'runtime\shvi\shvi_core.dll') -PathType Leaf)) {
                     throw 'Missing co-op manifest. Could not verify that these files belong to ViceCityCoop.'
                 }
@@ -703,14 +791,10 @@ try {
             } else {
                 $manifest = Read-Manifest $install $base
             }
-        } else {
-            $previous = Get-PreviousInstallPath $base
-            if ($Action -ne 'Install' -and -not (Test-Path -LiteralPath $previous -PathType Container)) {
-                throw 'Co-op installation not found. Choose Install.'
-            }
-            if (Test-Path -LiteralPath $previous -PathType Container) {
-                Write-Host "The older separate copy stays at $previous."
-            }
+        } elseif ($previous) {
+            Write-Host "The older separate copy stays at $previous."
+        } elseif ($Action -ne 'Install') {
+            throw 'Co-op installation not found. Choose Install or Update.'
         }
         Assert-CoopHost $base $manifest -AllowMissing
         $setup = Get-RunnerSetup $install $base
@@ -720,13 +804,14 @@ try {
             throw 'The selected Continued folder is missing SDL3.dll.'
         }
         foreach ($target in $ReleaseFiles + @('shader-replace-coop','runtime')) { Assert-LocalTarget $install $target }
-        Copy-CoopPayload $install $base
+        Copy-CoopInstallFiles $install $base
         Write-Manifest $install $base $links
         Enable-BuiltInPlay $install $base $setup
         Remember-Base $base
         Write-Host "$Action completed at $install" -ForegroundColor Green
         if ($OfferPlay) {
-            choice.exe /C PM /N /M '[P] Open launcher   [M] Main menu'
+            $playPrompt = if ($tequila) { '[P] Play Tequila co-op   [M] Main menu' } else { '[P] Open launcher   [M] Main menu' }
+            choice.exe /C PM /N /M $playPrompt
             if ($LASTEXITCODE -eq 1) {
                 try {
                     $launchExit = Invoke-InstalledCoop $install
@@ -735,6 +820,8 @@ try {
                     Write-Warning "Could not start co-op: $($_.Exception.Message)"
                 }
             }
+        } elseif ($tequila) {
+            Write-Host "Start Tequila co-op with $(Join-Path $install 'Play-ViceCityCoop.cmd'). F8 opens the co-op menu." -ForegroundColor Cyan
         } else {
             Write-Host 'Open the regular VODKA launcher and press Play. F8 opens the co-op menu.' -ForegroundColor Cyan
         }

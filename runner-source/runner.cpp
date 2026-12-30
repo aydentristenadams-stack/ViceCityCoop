@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include "release_check.h"
 
 namespace {
 
@@ -112,6 +113,8 @@ int wmain(int argc, wchar_t** argv) {
     startup.hStdOutput = output.get();
     startup.hStdError = errors.get();
 
+    ReleaseCheck releaseCheck;
+    releaseCheck.prepare(execute, runtime);
     PROCESS_INFORMATION process{};
     if (!CreateProcessW(host.c_str(), command.data(), nullptr, nullptr, TRUE, CREATE_SUSPENDED | CREATE_NO_WINDOW,
                         nullptr, base.c_str(), &startup, &process)) {
@@ -123,6 +126,7 @@ int wmain(int argc, wchar_t** argv) {
         TerminateProcess(game.get(), 1);
         return fail(L"Could not activate the game process", error);
     }
+    releaseCheck.start();
     DWORD status = 1;
     if (WaitForSingleObject(game.get(), INFINITE) != WAIT_OBJECT_0 || !GetExitCodeProcess(game.get(), &status)) {
         return fail(L"Could not read the game exit status", GetLastError());

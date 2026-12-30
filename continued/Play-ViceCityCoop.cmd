@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
-title ViceCityCoop - v1.8
+title ViceCityCoop - v1.11
 set "COOP_INSTALL_ROOT=%~dp0"
 set "COOP_LAUNCH_SELF=%~f0"
 set "COOP_DISABLE_MODS="
@@ -8,12 +8,12 @@ if /I "%~1"=="--no-mods" set "COOP_DISABLE_MODS=1"
 if /I "%~2"=="--no-mods" set "COOP_DISABLE_MODS=1"
 set "COOP_DIAGNOSE_ONLY="
 if /I "%~1"=="--diagnose" set "COOP_DIAGNOSE_ONLY=1"
-powershell.exe -NoLogo -NoProfile -Command "$text=Get-Content -Raw -LiteralPath $env:COOP_LAUNCH_SELF; $marker='# --- LAUNCH_PS_PAYLOAD ---'; $at=$text.LastIndexOf($marker); if($at -lt 0){throw 'Embedded launcher payload is missing.'}; & ([scriptblock]::Create($text.Substring($at+$marker.Length))); if ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }"
+powershell.exe -NoLogo -NoProfile -Command "$text=Get-Content -Raw -LiteralPath $env:COOP_LAUNCH_SELF; $marker='# --- LAUNCH_SCRIPT_BEGIN ---'; $at=$text.LastIndexOf($marker); if($at -lt 0){throw 'Embedded launcher script is missing.'}; & ([scriptblock]::Create($text.Substring($at+$marker.Length))); if ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }"
 set "COOP_LAUNCH_EXIT=%errorlevel%"
 if not "%COOP_LAUNCH_EXIT%"=="0" if not defined COOP_DIAGNOSE_ONLY pause
 exit /b %COOP_LAUNCH_EXIT%
 
-# --- LAUNCH_PS_PAYLOAD ---
+# --- LAUNCH_SCRIPT_BEGIN ---
 param(
     [switch]$Intro,
     [switch]$SeriesS,
@@ -26,19 +26,21 @@ $ErrorActionPreference = 'Stop'
 $root = $env:COOP_INSTALL_ROOT
 $base = Split-Path -Parent $root.TrimEnd('\')
 $runtime = Join-Path $root 'runtime'
+$tequila = Test-Path -LiteralPath (Join-Path $base 'tequila-launcher.exe') -PathType Leaf
+$loaderName = if ($tequila) { 'Tequila' } else { 'Continued' }
 $shvi = Join-Path $runtime 'shvi'
 $coopExe = Join-Path $base 'ViceCityCoop.exe'
-$build = 'v1.8'
+$build = 'v1.11'
 $logs = Join-Path $runtime 'logs'
 $launchLog = Join-Path $logs 'launch.log'
 $hookLog = Join-Path $shvi 'shvi.log'
 $reportPath = Join-Path $logs 'diagnostics.txt'
 
 $parent = Split-Path -Parent $root.TrimEnd('\')
-if ((Split-Path -Leaf $root.TrimEnd('\')) -in @('payload', 'continued') -and
+if ((Split-Path -Leaf $root.TrimEnd('\')) -in @('install-files', 'continued') -and
     (Test-Path -LiteralPath (Join-Path $parent 'ViceCityCoop-Manager.cmd') -PathType Leaf)) {
     $manager = Join-Path (Split-Path -Parent $root.TrimEnd('\')) 'ViceCityCoop-Manager.cmd'
-    throw "This is the extracted payload. Run ViceCityCoop-Manager.cmd from the extracted ZIP folder and choose Install or Update. Then open Play-ViceCityCoop.cmd from the installed folder. Manager: $manager"
+    throw "This is the extracted install folder. Run ViceCityCoop-Manager.cmd from the extracted ZIP folder and choose Install or Update. Then open Play-ViceCityCoop.cmd from the installed folder. Manager: $manager"
 }
 
 $startupReport = [System.Collections.Generic.List[string]]::new()
@@ -61,10 +63,18 @@ function Save-Diagnostics {
     }
 }
 
-foreach ($relativePath in @(
-    'D3D12\D3D12Core.dll',
+$runtimeFiles = if ($tequila) {
+    $agility = if (Test-Path -LiteralPath (Join-Path $base 'D3D12\D3D12Core.dll') -PathType Leaf) {
+        'D3D12\D3D12Core.dll'
+    } else {
+        'native\D3D12\D3D12Core.dll'
+    }
+    @($agility,'tequila.exe','tequila-launcher.exe','ViceCityCoopRunner.exe','runtime\Tequila-Profile.ps1')
+} else {
+    @('D3D12\D3D12Core.dll','SDL3.dll')
+}
+foreach ($relativePath in $runtimeFiles + @(
     'ViceCityCoop.exe',
-    'SDL3.dll',
     'runtime\shvi\coop.ini',
     'runtime\shvi\shvi_core.dll',
     'runtime\shvi\plugins\story_probe.asi',
@@ -101,7 +111,13 @@ if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
 # Portable Continued keeps its launcher config beside the original executable.
 # Read the game and data locations and launch preferences.
 $configPath = Join-Path $base 'launcher-config.json'
-if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) {
+if ($tequila) {
+    $profileScript = Join-Path $runtime 'Tequila-Profile.ps1'
+    if (Test-Path -LiteralPath $profileScript -PathType Leaf) {
+        . ([scriptblock]::Create((Get-Content -LiteralPath $profileScript -Raw -Encoding UTF8)))
+        $configPath = Get-TequilaProfilePath $base
+    }
+} elseif (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) {
     if ($base -and ((Test-Path -LiteralPath (Join-Path $base 'launcher-config.json') -PathType Leaf) -or
                     (Test-Path -LiteralPath (Join-Path $base 'vodka-portable.txt') -PathType Leaf))) {
         $configPath = Join-Path $base 'launcher-config.json'
@@ -113,7 +129,7 @@ $config = $null
 if (Test-Path -LiteralPath $configPath -PathType Leaf) {
     try {
         $config = Get-Content -Raw -Encoding UTF8 -LiteralPath $configPath | ConvertFrom-Json
-        Write-Check OK 'VODKA Launcher configuration was read.' $configPath
+        Write-Check OK "$loaderName launcher configuration was read." $configPath
     } catch {
         Write-Check WARN 'VODKA Launcher configuration could not be read as JSON.' $configPath
     }
@@ -127,7 +143,7 @@ if (-not $resolvedGameDir -and $base -and (Test-Path -LiteralPath (Join-Path $ba
 }
 $title = $null
 if (-not $resolvedGameDir) {
-    Write-Check FAIL 'Set the game folder in VODKA Launcher, then reopen co-op.'
+    Write-Check FAIL "Set the game folder in the $loaderName launcher, then reopen co-op."
 } elseif (-not (Test-Path -LiteralPath $resolvedGameDir -PathType Container -ErrorAction SilentlyContinue)) {
     Write-Check FAIL 'The configured game folder is unavailable. Check the path in VODKA Launcher.' $resolvedGameDir
 } else {
@@ -142,21 +158,46 @@ if (-not $resolvedGameDir) {
     }
 }
 
+$sharedData = [string]$config.paths.dataDir
+if ($sharedData -notmatch '^(?:[A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+)' -or
+    -not (Test-Path -LiteralPath $sharedData -PathType Container)) {
+    Write-Check FAIL "$loaderName data folder unavailable. Check the data folder in the loader settings."
+    $sharedData = $null
+} else {
+    $sharedData = (Get-Item -LiteralPath $sharedData).FullName
+    Write-Check OK "Using the normal $loaderName profile and saves." $sharedData
+}
+
+if ($tequila -and $env:COOP_DIAGNOSE_ONLY -ne '1') {
+    if ($startupReport -match '^\[FAIL\]') {
+        Save-Diagnostics
+        exit 1
+    }
+    if (Get-Process -Name 'tequila','tequila-launcher','tequila-native','ViceCityCoop','ViceCityCoopRunner' -ErrorAction SilentlyContinue) {
+        Write-Check FAIL 'Close Tequila and its launcher before starting another session with the same saves.'
+        Save-Diagnostics
+        exit 1
+    }
+    Write-Check INFO 'Starting Tequila Classic with the co-op runner. F8 opens the co-op menu.'
+    try {
+        if ($env:COOP_DISABLE_MODS -eq '1') { $env:VISE_XINPUT_NO_BOOTSTRAP = '1' }
+        $launchExit = Start-TequilaCoop $config $base $root -NoMods:($env:COOP_DISABLE_MODS -eq '1')
+        if ($launchExit) { Write-Check FAIL "Tequila returned exit code $launchExit." (Join-Path $runtime 'tequila-start\logs') }
+    } catch {
+        Write-Check FAIL $_.Exception.Message
+        $launchExit = 1
+    }
+    Save-Diagnostics
+    exit $launchExit
+}
+
 $inheritedMods = $env:LARP_MODS_DIR
-# Scope host overrides to this launcher process. Inherited settings may point
-# at another install's writable profile, diagnostics, mods or runtime.
+# Scope Continued's direct-launch overrides to this process.
 foreach ($entry in (Get-ChildItem Env: | Where-Object { $_.Name -match '^(LARP_|VICTORY_|VODKA_)' })) {
     [Environment]::SetEnvironmentVariable($entry.Name, $null, 'Process')
 }
 $env:LARP_GAME_DIR = $resolvedGameDir
-$sharedData = [string]$config.paths.dataDir
-if ($sharedData -notmatch '^(?:[A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+)' -or
-    -not (Test-Path -LiteralPath $sharedData -PathType Container)) {
-    Write-Check FAIL 'Continued data folder unavailable. Check Settings > Launcher > Folders in Continued.'
-} else {
-    $env:LARP_DATA_DIR = (Get-Item -LiteralPath $sharedData).FullName
-    Write-Check OK 'Using the normal Continued profile and saves.' $env:LARP_DATA_DIR
-}
+if ($sharedData) { $env:LARP_DATA_DIR = $sharedData }
 $previousSaves = Join-Path $runtime 'data\7952987A\saves'
 if (Test-Path -LiteralPath $previousSaves -PathType Container) {
     Write-Check WARN 'Found earlier separate co-op saves. They remain in the co-op runtime folder.' $previousSaves
@@ -313,7 +354,7 @@ if ($bindingsSeed -and (Test-Path -LiteralPath $bindingsSeed -PathType Leaf) -an
 }
 Remove-Item -LiteralPath (Join-Path $shvi 'probe_status.txt') -ErrorAction SilentlyContinue
 
-Write-Host 'VICE CITY CO-OP  /  VODKA Continued 1.1.3' -ForegroundColor Magenta
+Write-Host 'VICE CITY CO-OP  /  VODKA Continued 1.1.5' -ForegroundColor Magenta
 Write-Host "Game: $title ($console)"
 Write-Host 'Open the co-op menu in-game with F8.'
 $arguments = @('run', $title, '--execute', '--console', $console, '--')

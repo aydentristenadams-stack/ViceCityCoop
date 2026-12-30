@@ -1,8 +1,8 @@
 diff --git a/apps/larp/src/main.rs b/apps/larp/src/main.rs
-index 3b21a21..c2b08d2 100644
+index ef021c0..f064885 100644
 --- a/apps/larp/src/main.rs
 +++ b/apps/larp/src/main.rs
-@@ -18,6 +18,8 @@ mod pieces;
+@@ -19,6 +19,8 @@ mod pieces;
  mod rain;
  mod record_room;
  mod run;
@@ -12,10 +12,10 @@ index 3b21a21..c2b08d2 100644
  mod subrender;
  mod shader_manifest;
 diff --git a/apps/larp/src/run.rs b/apps/larp/src/run.rs
-index 08d98c2..2e8c7a2 100644
+index c0910d1..447cb36 100644
 --- a/apps/larp/src/run.rs
 +++ b/apps/larp/src/run.rs
-@@ -444,6 +444,13 @@ pub fn run(
+@@ -450,6 +450,13 @@ pub fn run(
      larp_hle::runtime::set_title_dll_loader(Box::new(move |file| {
          late.load(file, show).map_err(|e| format!("{e:#}"))
      }));
@@ -30,10 +30,10 @@ index 08d98c2..2e8c7a2 100644
      let main = unsafe { Arc::new(image).spawn_main(dlls, larp_hle::modules::placement::title_main_thread)? };
      let code = main
 diff --git a/crates/larp-hle/src/modules/gameinput.rs b/crates/larp-hle/src/modules/gameinput.rs
-index 1ca722b..7a74372 100644
+index e23d6d4..2b3428d 100644
 --- a/crates/larp-hle/src/modules/gameinput.rs
 +++ b/crates/larp-hle/src/modules/gameinput.rs
-@@ -31,6 +31,7 @@ use super::xasync::{E_INVALIDARG, E_NOTIMPL};
+@@ -32,6 +32,7 @@ use super::xasync::{E_INVALIDARG, E_NOTIMPL};
  use super::xgameruntime::{HRESULT, S_OK};
  use crate::{HleExport, HleModule};
  
@@ -41,7 +41,7 @@ index 1ca722b..7a74372 100644
  mod edge;
  #[cfg_attr(not(windows), allow(dead_code))]
  pub(crate) mod endpoint;
-@@ -53,6 +54,12 @@ use feedback::{Feedback, Motors};
+@@ -55,6 +56,12 @@ use feedback::{Feedback, Motors};
  use remap::PadRemaps;
  pub(crate) use mnk::aim_settings;
  
@@ -54,7 +54,7 @@ index 1ca722b..7a74372 100644
  /// Whether headphones are in the jack of the DualSense whose USB sound output
  /// is that of the device `container`. Its first report comes a little after the
  /// pad, so while one is listed and has not said, this waits for it, at most
-@@ -1926,6 +1933,68 @@ enum MotorTarget {
+@@ -1936,6 +1943,68 @@ enum MotorTarget {
      Hid(u64),
  }
  
@@ -123,7 +123,7 @@ index 1ca722b..7a74372 100644
  impl AutoHid {
      fn motor_targets(
          &self,
-@@ -2935,10 +3004,65 @@ struct Slot {
+@@ -2945,10 +3014,65 @@ struct Slot {
      history: VecDeque<Ref>,
  }
  
@@ -189,7 +189,7 @@ index 1ca722b..7a74372 100644
      /// What the keys held at the last poll ([`PadState::directions`]).
      key_directions: u32,
      callbacks: Vec<Registration>,
-@@ -2952,6 +3076,7 @@ struct State {
+@@ -2962,6 +3086,7 @@ struct State {
  
  #[derive(Default)]
  struct PollState {
@@ -197,7 +197,7 @@ index 1ca722b..7a74372 100644
      auto: AutoHid,
      reports: Vec<(u64, PadState)>,
      targets: Vec<MotorTarget>,
-@@ -3007,6 +3132,7 @@ impl Hub {
+@@ -3017,6 +3142,7 @@ impl Hub {
                  aircraft_pad: Default::default(),
                  slots: Default::default(),
                  taps: Default::default(),
@@ -205,7 +205,7 @@ index 1ca722b..7a74372 100644
                  key_directions: 0,
                  callbacks: Vec::new(),
                  remaps: Default::default(),
-@@ -3089,10 +3215,11 @@ impl Hub {
+@@ -3099,10 +3225,11 @@ impl Hub {
  
      /// Reads the host once; device callbacks run on the calling thread.
      fn poll(&self, poll: &mut PollState, gameplay: impl FnOnce() -> bool) {
@@ -220,7 +220,7 @@ index 1ca722b..7a74372 100644
              let asked = Instant::now();
              let mut source = lock(&self.source);
              let wait = asked.elapsed();
-@@ -3111,6 +3238,32 @@ impl Hub {
+@@ -3121,6 +3248,32 @@ impl Hub {
          let other = pads.iter().zip(&ps_slots).any(|(pad, ps)| pad.is_some() && !ps);
          HOST_OTHER_PAD.store(other, Ordering::Relaxed);
          auto.sample_into(mode, &pads, &ps_slots, reports, playstation::pads_into);
@@ -253,7 +253,7 @@ index 1ca722b..7a74372 100644
          // The targets are made here and set once, below: the rumble thread
          // never sees Auto's pick before the pad in hand is followed.
          if mode == playstation::Mode::Native {
-@@ -3120,7 +3273,11 @@ impl Hub {
+@@ -3130,7 +3283,11 @@ impl Hub {
                  tracing::info!(active, "native PlayStation input");
              }
          }
@@ -266,7 +266,7 @@ index 1ca722b..7a74372 100644
          let activity = host_activity(&pads, &ps_slots);
          let mut hid = reports.first().copied();
          let hid_ps_pad = hid.map(|(_, pad)| pad);
-@@ -3131,7 +3288,9 @@ impl Hub {
+@@ -3141,7 +3298,9 @@ impl Hub {
          }
          let connected = pads;
          let physical_zero = pads[0];
@@ -277,7 +277,7 @@ index 1ca722b..7a74372 100644
          let activity = select_host_pads(mode, &mut pads, activity, hid_ps_pad);
          if let Some(input) = activity {
              menumouse::on_pad_activity();
-@@ -3141,7 +3300,9 @@ impl Hub {
+@@ -3151,7 +3310,9 @@ impl Hub {
              }
          }
          // Only the pad in hand vibrates, from this poll on.
@@ -288,7 +288,7 @@ index 1ca722b..7a74372 100644
          // Publish once and reuse the old buffer on the next poll.
          std::mem::swap(&mut *lock(&self.motor_targets), targets);
          stats::host_pads(&pads, now());
-@@ -3200,7 +3361,9 @@ impl Hub {
+@@ -3210,7 +3371,9 @@ impl Hub {
              larp_gpu::framewarp::record_stick(pad.right_x, pad.right_y);
              pad
          });
@@ -299,7 +299,7 @@ index 1ca722b..7a74372 100644
          drop(state);
          if was_open != mnk::menu_open() {
              // The look has now released or reclaimed the mouse, even if it hasn't moved.
-@@ -3256,6 +3419,9 @@ impl State {
+@@ -3266,6 +3429,9 @@ impl State {
          pad_moved: bool,
          right_stick_active: bool,
          keys: Vec<KeyState>,
@@ -309,7 +309,7 @@ index 1ca722b..7a74372 100644
      ) -> Vec<Event> {
          let now = now();
          // A key newly pressed, as the player pressed it, before a hold
-@@ -3271,21 +3437,68 @@ impl State {
+@@ -3281,21 +3447,68 @@ impl State {
              Some(pad) if !larp_gpu::pipeline::holding_input() => (pad, keys, false),
              _ => (PadState::default(), Vec::new(), true),
          };
@@ -390,7 +390,7 @@ index 1ca722b..7a74372 100644
          events
      }
 diff --git a/crates/larp-hle/src/modules/gameinput/mnk.rs b/crates/larp-hle/src/modules/gameinput/mnk.rs
-index 0b5a37e..47a2857 100644
+index 96c08f9..a82412a 100644
 --- a/crates/larp-hle/src/modules/gameinput/mnk.rs
 +++ b/crates/larp-hle/src/modules/gameinput/mnk.rs
 @@ -2284,7 +2284,8 @@ fn edit_vehicle_auto_center(
@@ -403,7 +403,7 @@ index 0b5a37e..47a2857 100644
  }
  
  pub(crate) fn set_native_actions_enabled(on: bool) -> Result<PathBuf, String> {
-@@ -3277,7 +3278,10 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps, right_stick_active: boo
+@@ -3281,7 +3282,10 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps, right_stick_active: boo
      // (hotwiring / lockpicking / fishing), the mouse drives a positional 360°
      // virtual right stick that holds its exact angle steady when you stop moving.
      let in_world = ui == UiMode::None && crate::mouselook::menu_or_paused().is_none();
@@ -415,7 +415,7 @@ index 0b5a37e..47a2857 100644
      crate::mouselook::set_captured(hwnd, native_eligible);
      // Windows asks for the cursor only as the mouse moves or clicks: the click
      // that focused the window asked before the look took the mouse, and with a
-@@ -3305,7 +3309,7 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps, right_stick_active: boo
+@@ -3309,7 +3313,7 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps, right_stick_active: boo
          camera_locked,
          context == StickContext::Radio,
      );
@@ -424,7 +424,7 @@ index 0b5a37e..47a2857 100644
      crate::mouselook::set_stick_routed(native_eligible && positional_stick);
      let native = native_eligible && !positional_stick;
      let elapsed = m.last.map_or(Duration::from_millis(8), |last| now.duration_since(last));
-@@ -3338,7 +3342,7 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps, right_stick_active: boo
+@@ -3354,7 +3358,7 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps, right_stick_active: boo
          };
          m.update_positional_stick(delta, b.sensitivity);
      } else {
@@ -433,7 +433,7 @@ index 0b5a37e..47a2857 100644
      }
  
      // A stalled camera or an unknown stick mapping cannot establish that
-@@ -4022,6 +4026,11 @@ pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam:
+@@ -4038,6 +4042,11 @@ pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam:
                          let next = !FORCE_ON_FOOT_MODE.fetch_xor(true, std::sync::atomic::Ordering::SeqCst);
                          tracing::info!(active = next, "mouse and keyboard: force on-foot mode toggled (F5)");
                      }
@@ -445,12 +445,12 @@ index 0b5a37e..47a2857 100644
                      0x75 /* VK_F6 */ => {
                          let unlocked = !USER_UNLOCKED.fetch_xor(true, std::sync::atomic::Ordering::SeqCst);
                          if unlocked {
-@@ -4031,7 +4040,7 @@ pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam:
+@@ -4047,7 +4056,7 @@ pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam:
                          }
                          tracing::info!(unlocked, "mouse and keyboard: cursor lock toggled (F6)");
                      }
--                    0x77 /* VK_F8 */ if crate::vehicle::auto_center_hook_active() => {
-+                    0x77 /* VK_F8 */ if !super::coop_enabled() && crate::vehicle::auto_center_hook_active() => {
+-                    0x77 /* VK_F8 */ if crate::vehicle::auto_center_hook_active() && !crate::vehicle::fastermp_takes_f8() => {
++                    0x77 /* VK_F8 */ if !super::coop_enabled() && crate::vehicle::auto_center_hook_active() && !crate::vehicle::fastermp_takes_f8() => {
                          match edit_vehicle_auto_center(AutoCenterMode::cycled) {
                              Ok(_) => tracing::info!(
                                  mode = vehicle_auto_center_mode().as_str(),
